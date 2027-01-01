@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Road Rage GPS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0c0f11">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:dark;--bg:#14181b;--ink:#f2f5f6;--dim:#9aa5ab;--line:#2a3136}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:500 17px/1.35 Overpass,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+#map{position:fixed;inset:0;background:#0c0f11}
+.maplibregl-ctrl-attrib.maplibregl-ctrl-attrib{background:#14181bcc;color:var(--dim);font-size:11px}.maplibregl-ctrl-attrib a{color:inherit}.maplibregl-ctrl-attrib-button{filter:invert(1);opacity:.5}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;border:0;border-radius:10px;padding:0 18px;background:var(--line);font-weight:800;cursor:pointer}
+.go{background:#006b54;color:#fff}.end{background:#b01c2e;color:#fff}
+:focus-visible{outline:3px solid #ffcd00;outline-offset:2px}
+#sheet,#bar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:var(--bg);padding:12px;border-radius:18px;box-shadow:0 2px 14px #0004}
+#bar{display:flex;align-items:center;gap:22px;padding-left:18px}#bar div:nth-child(2){flex:1}
+.ic{flex:none!important;width:48px;padding:0;display:grid;place-items:center}.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#mute.off #wave{display:none}
+#q{width:100%;height:52px;border:2px solid var(--line);border-radius:10px;padding:0 14px;background:transparent}
+#list{max-height:38vh;overflow:auto}
+#list button{display:block;width:100%;background:none;text-align:left;border-radius:0;border-bottom:1px solid var(--line);padding:9px 2px}
+small{display:block;font-weight:500;font-size:14px;color:var(--dim)}
+.row{display:flex;gap:10px;align-items:center;margin-top:12px}.row>*{flex:1}
+#voice{height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px}
+label{display:flex;gap:8px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px}
+#msg{margin:8px 0 0;color:var(--dim);font-size:15px}#msg:empty{display:none}
+#sign{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;border-radius:14px;padding:12px 14px;background:var(--bg);color:var(--ink);transition:background .3s;box-shadow:0 2px 14px #0004}
+#sign.s1{background:#ffcd00;color:#111}#sign.s2{background:#ffa300;color:#111}
+#sign.s3{background:#ff7a1a;color:#111}#sign.s4{background:#b01c2e;color:#fff}
+#sign.s3,#sign.s4{animation:shake .16s 5}
+@keyframes shake{25%{transform:translate(-5px,2px)}75%{transform:translate(5px,-2px)}}
+#top{display:flex;gap:14px;align-items:center}#arrow{flex:none;width:58px;height:58px}
+#dist{font-size:38px;font-weight:800;line-height:1}#road{font-size:18px;font-weight:800;margin-top:4px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#bar b{display:block;white-space:nowrap;font-size:24px;font-weight:800;line-height:1.1}
+#rec{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 2px 10px #0005}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:auto!important;top:42%}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div id="map"></div>
+<div id="sign" hidden><div id="top"><svg id="arrow" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"><path id="ap"/></svg>
+<div><div id="dist"></div><div id="road"></div></div></div></div>
+<button id="rec" hidden>Recenter</button>
+<div id="sheet">
+ <div class="row" style="margin:0"><input id="q" type="search" placeholder="Where the hell to?" autocomplete="off" enterkeyhint="search" aria-label="Destination in Middle Tennessee"><button id="gear" class="ic" aria-label="Settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+ <div id="list"></div>
+ <div id="trip" hidden><div class="row"><div><b id="tname"></b><small id="tinfo"></small></div></div>
+  <div class="row"><button id="drive" class="go">Drive</button><button id="test">Test drive</button></div></div>
+ <div id="opts" class="row" hidden><select id="voice" aria-label="Voice"></select><label><input id="clean" type="checkbox">Kids in the car</label></div>
+ <p id="msg"></p>
+</div>
+<div id="bar" hidden><div><b id="eta"></b><small>ETA</small></div><div><b id="mi"></b><small>to go</small></div>
+ <button id="mute" class="ic" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9Z"/><path id="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button id="end" class="ic end" aria-label="End drive"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+// ---------- WHAT IT SAYS. Edit these. {d}=distance {t}=turn {T}=Turn ----------
+// | splits a line into clips. * marks the changing part: {d}=distance, {t}=turn and street, {h}=turn only.
+// If you change or add a line, grandpa has no recording of it, so the phone voice says that one.
+const SAY={
+ 0:["*In {d},|*{t}.|Nice and easy.","*In {d},|*{t}.|Plenty of time. Even for you.","*In {d},|*{t}.|I'm calm. We're all calm."],
+ 1:["*In {d},|*{t}.|I already told you once.","*In {d},|*{t}.|Start thinking about your lane, champ.","*In {d},|*{t}.|Say it back to me so I know you heard it."],
+ 2:["Hey.|*In {d},|*{t}.|Get your ass in the correct lane.","*In {d},|*{t}.|Why do you look confused? It's one damn turn.","*In {d},|*{t}.|I swear to god, don't screw this up."],
+ 3:["Hey!|*In {d},|*{t}.|Are you even fucking listening?","Blinker!|*In {d},|*{t}.|Use the goddamn blinker!","Wake up!|*In {d},|*{t}.|Holy shit, pay attention!"],
+ 4:["*{h}!|This one! This fucking one!","*{h}!|Now! Now, dumbass, now!","This is it!|*{h}!|Jesus Christ,|*{h}!"],
+ miss0:["And you missed it. Un-fucking-believable. Rerouting.","That was the turn. That was the goddamn turn. Hang on.","Nope. Drove right past it like an asshole. Rerouting."],
+ miss1:["Again? You missed it a-fucking-gain?","I gave you five warnings. Five! What the fuck are you doing?","Holy shit. A golden retriever could have made that turn. Rerouting."],
+ miss2:["I quit. I fucking quit. No, I can't quit, I'm stuck in here with your dumb ass. Rerouting.","At this point just drive into the sunset, you absolute shithead. Fine. Rerouting.","I have satellites. Fucking satellites! And you still can't turn. Rerouting."],
+ off:["Where the fuck are you going? Rerouting.","That's not the route. That's not even close to the damn route.","Oh, we're freestyling now? Great. Rerouting, asshole."],
+ good:["Holy shit, you did it.","Finally. Was that so fucking hard?","Look at you, turning like a grown-ass adult.","Okay. Not bad, dumbass."],
+ start:["Alright, let's go. Try not to piss me off.","Buckle up, dumbass. We're moving."],
+ end:["You're here. No thanks to you. Get the fuck out.","We made it. I need a goddamn drink. You've arrived."]
+};
+const CLEAN=[[/un-fucking-/gi,"un-freaking-"],[/a-fucking-gain/gi,"again"],[/fucking/gi,"freaking"],[/the fuck/gi,"the heck"],[/holy shit/gi,"holy crap"],[/shithead/gi,"knucklehead"],[/dumb ?ass/gi,"dummy"],[/asshole/gi,"goofball"],[/grown-ass/gi,"grown-up"],[/\bass\b/gi,"butt"],[/goddamn|damn/gi,"darn"],[/piss me off/gi,"tick me off"],[/jesus christ|i swear to god/gi,"I swear"]];
+
+const $=i=>document.getElementById(i),rad=Math.PI/180;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+// ---------- Middle Tennessee only: west, south, east, north ----------
+const AREA=[-88.15,34.95,-84.75,36.72],inArea=p=>p[0]>=AREA[0]&&p[0]<=AREA[2]&&p[1]>=AREA[1]&&p[1]<=AREA[3],NASHVILLE=[-86.7816,36.1627];
+// ---------- geometry: points are [lon,lat], meters, degrees ----------
+const hav=(a,b)=>{const x=Math.sin((b[1]-a[1])*rad/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin((b[0]-a[0])*rad/2)**2;return 12742000*Math.asin(Math.sqrt(x))};
+const brg=(a,b)=>{const d=(b[0]-a[0])*rad,p=a[1]*rad,q=b[1]*rad;return(Math.atan2(Math.sin(d)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(d))/rad+360)%360};
+const move=(p,b,m)=>[p[0]+m*Math.sin(b*rad)/(111320*Math.cos(p[1]*rad)),p[1]+m*Math.cos(b*rad)/111320];
+const turnBy=(a,b)=>Math.abs((b-a+540)%360-180);
+function snap(r,p,lo,hi){let best={off:1e9,at:0};const k=111320*Math.cos(p[1]*rad);
+ for(let i=0;i<r.pts.length-1;i++){if(r.cum[i+1]<lo||r.cum[i]>hi)continue;
+  const a=r.pts[i],b=r.pts[i+1],ax=(a[0]-p[0])*k,ay=(a[1]-p[1])*111320,dx=(b[0]-a[0])*k,dy=(b[1]-a[1])*111320,L=dx*dx+dy*dy;
+  const t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0,off=Math.hypot(ax+t*dx,ay+t*dy);
+  if(off<best.off)best={off,at:r.cum[i]+t*(r.cum[i+1]-r.cum[i]),brg:brg(a,b)}}
+ return best}
+function at(r,m){let i=1;while(i<r.pts.length-1&&r.cum[i]<m)i++;const a=r.pts[i-1],b=r.pts[i],L=r.cum[i]-r.cum[i-1],t=L?Math.min(1,(m-r.cum[i-1])/L):0;return{p:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])],b:brg(a,b)}}
+// ---------- distances ----------
+const feet=m=>{const f=m*3.281;return Math.max(50,f<250?Math.round(f/50)*50:Math.round(f/100)*100)};
+const show=m=>m<304?feet(m)+" ft":(m/1609.34).toFixed(m<16093?1:0)+" mi";
+const FAR=[[.35,"a quarter mile"],[.65,"half a mile"],[.9,"three quarters of a mile"],[1.25,"one mile"],[1.75,"a mile and a half"],[2.5,"two miles"]];
+const spoken=m=>{const x=m/1609.34;return x<.2?Math.min(1000,Math.max(100,Math.round(m*3.281/100)*100))+" feet":FAR.find(f=>x<f[0])?.[1]||Math.round(x)+" miles"};
+// ---------- routing ----------
+const HOSTS=["https://router.project-osrm.org/route/v1/driving/","https://routing.openstreetmap.de/routed-car/route/v1/driving/"];
+async function getRoute(a,b,h){
+ for(const extra of h==null?[""]:[`&bearings=${Math.round(h)%360},60;`,""])for(const u of HOSTS)try{
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);
+  const j=await(await fetch(`${u}${a.map(x=>x.toFixed(6))};${b.map(x=>x.toFixed(6))}?steps=true&overview=false&geometries=geojson${extra}`,{signal:c.signal})).json();clearTimeout(t);
+  if(j.code==="Ok")return build(j.routes[0]);if(extra)break}catch{}
+ throw Error("no route")}
+function phrase(s){const m=s.maneuver,d=m.modifier||"straight",side=/left/.test(d)?"left":/right/.test(d)?"right":"";
+ const road=s.name||(s.ref||"").split(";")[0].trim().replace(/^I[- ]?(?=\d)/,"Interstate ").replace(/^US[- ]?(?=\d)/,"U S ").replace(/^[A-Z]{2}[- ](?=\d)/,"Highway "),on=road?" onto "+road:"",to=(s.destinations||"").split(/[,:]/).pop().trim();
+ const turn={uturn:"make a U-turn",left:"turn left",right:"turn right",straight:"go straight","sharp left":"take a sharp left","sharp right":"take a sharp right","slight left":"bear left","slight right":"bear right"}[d];
+ switch(m.type){
+  case"arrive":return"pull in, it's "+(side?"on the "+side:"right there");
+  case"merge":return"merge"+(side?" "+side:"")+on;
+  case"on ramp":return"take the ramp"+(side?" on the "+side:"")+(to?" toward "+to:on);
+  case"off ramp":return"take "+(s.exits?"exit "+s.exits.split(";")[0]:"the exit")+(side?" on the "+side:"")+(to?" toward "+to:"");
+  case"fork":return"keep "+(side||"straight")+on;
+  case"roundabout":case"rotary":return`take exit ${m.exit||1} at the roundabout`;
+  default:return turn+on}}
+const isI=s=>/\bI[- ]?\d/.test((s?.ref||"")+" "+(s?.destinations||"")); // interstate?
+const VO=new Map(); // what the sign says -> what grandpa says
+function voiced(s,prev,next){const m=s.maneuver,d=m.modifier||"",side=/left/.test(d)?" on the left":/right/.test(d)?" on the right":"";
+ switch(m.type){
+  case"on ramp":return isI(s)||isI(next)?"get on the interstate":"take the ramp"+side;
+  case"off ramp":return isI(prev)&&!isI(s)&&!/left/.test(d)?"get off the interstate":"take the exit"+side;
+  case"merge":return"merge"+side.replace(" on the","");
+  case"roundabout":case"rotary":return m.exit>0&&m.exit<5?`at the roundabout, take the ${["first","second","third","fourth"][m.exit-1]} exit`:"roundabout coming up";
+  default:return bare(phrase(s))}}
+function build(r){const pts=[],cum=[],man=[],steps=[],all=r.legs[0].steps;
+ for(const[i,s]of all.entries()){const g=s.geometry.coordinates;
+  g.forEach(c=>{const l=pts[pts.length-1];if(!l){pts.push(c);cum.push(0)}else if(l[0]!==c[0]||l[1]!==c[1]){cum.push(cum[cum.length-1]+hav(l,c));pts.push(c)}});
+  let start=0;for(let i=pts.length-1;i>=0;i--)if(pts[i][0]===g[0][0]&&pts[i][1]===g[0][1]){start=cum[i];break}
+  steps.push({at:start,len:cum[cum.length-1]-start,dur:s.duration});
+  const m=s.maneuver,quiet=m.type==="depart"||m.type==="notification"||/^exit r/.test(m.type)||(/new name|continue/.test(m.type)&&/^(straight|slight.*|)$/.test(m.modifier||""));
+  if(!quiet){const t=phrase(s),v=voiced(s,all[i-1],all[i+1]);VO.set(norm(t).join(" "),v);VO.set(norm(bare(t)).join(" "),v)}
+  if(!quiet)man.push({at:start,type:m.type,mod:m.modifier||"straight",t:phrase(s),road:s.name||s.ref||(s.destinations||"").split(",")[0]||"",heard:-1})}
+ return{pts,cum,man,steps,total:cum[cum.length-1],dur:r.duration}}
+// ---------- voice ----------
+let muted=false,busyTill=0,utt,voices=[];const bags={};
+const pick=k=>{if(!bags[k]?.length)bags[k]=[...SAY[k]].sort(()=>Math.random()-.5);return bags[k].pop()};
+const swear=(t,clean=$("clean").checked)=>{if(clean)for(const[a,b]of CLEAN)t=t.replace(a,b);return t.replace(/(^|[.!?]\s+)([a-z])/g,(_,a,b)=>a+b.toUpperCase())};
+const bare=t=>t.replace(/ (onto|toward) .*/,"");
+const fill=(s,m,d)=>s.replace(/\{d\}/g,spoken(d||0)).replace(/\{t\}/g,m?.t||"").replace(/\{h\}/g,bare(m?.t||""));
+const line=(k,m,d)=>fill(pick(k),m,d),busy=()=>Date.now()<busyTill;
+// ---------- grandpa: voice.json = {name,clips:{key:base64 mp3}}. Keys: "3|Full line." for lines, "turn left" for turns, "!turn left" shouted ----------
+let PACK=null;
+const norm=t=>t.toLowerCase().replace(/[’‘]/g,"'").replace(/[.,!?;:()"]/g," ").trim().split(/\s+/).filter(Boolean);
+// Decode, trim the silence, even out the volume, and join into one sound with tight gaps.
+const RATE=24000,heard=new Map();
+async function sound(k){if(heard.has(k))return heard.get(k);
+ const bin=atob(PACK.clips[k]),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++)u[i]=bin.charCodeAt(i);
+ const OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,x=(await new OC(1,1,RATE).decodeAudioData(u.buffer)).getChannelData(0);
+ let top=0;for(const v of x)top=Math.max(top,Math.abs(v));let a=0,b=x.length-1;while(a<b&&Math.abs(x[a])<top*.03)a++;while(b>a&&Math.abs(x[b])<top*.03)b--;
+ const y=x.slice(Math.max(0,a-240),b+480);let e=0;for(const v of y)e+=v*v;const g=top?Math.min(.95/top,(/^(!|4)/.test(k)?.2:.14)/Math.sqrt(e/y.length)):1;
+ for(let i=0;i<y.length;i++)y[i]*=g*Math.min(1,i/120,(y.length-i)/240);heard.set(k,y);return y}
+async function join(groups){const bits=[];for(const g of groups){for(const k of g)bits.push(await sound(k),new Float32Array(RATE*.025));bits.push(new Float32Array(RATE*.1))}
+ const n=bits.reduce((n,b)=>n+b.length,0),v=new DataView(new ArrayBuffer(44+n*2)),str=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ str(0,"RIFF");v.setUint32(4,36+n*2,true);str(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,"data");v.setUint32(40,n*2,true);
+ let o=44;for(const b of bits)for(const x of b){v.setInt16(o,Math.max(-1,Math.min(1,x))*32767,true);o+=2}return new Blob([v],{type:"audio/wav"})}
+function plan(line,heat){const has=k=>k in PACK.clips,out=[];
+ for(const p of line.split("|")){let k;
+  if(p[0]==="*"){const t=norm(p.slice(1)).join(" "),v=norm(VO.get(t)||t).join(" ");k=heat===4&&has("!"+v)?"!"+v:v}else k=heat+"|"+swear(p);
+  if(has(k))out.push([k]);else if(p[0]==="*"||!$("clean").checked)return null} // kids in the car: skip the cuss clips, keep the directions
+ return out.length?out:null}
+// ---------- speaking ----------
+const usePack=()=>PACK&&$("voice").value==="pack";
+function loadVoices(){voices=window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)):[];const w=store.get("voice","pack");
+ $("voice").replaceChildren(...(PACK?[new Option(PACK.name,"pack")]:[]),new Option("Phone voice",""),...voices.map(v=>new Option(v.name,v.voiceURI)));
+ $("voice").value=w;if($("voice").selectedIndex<0)$("voice").value=""}
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=loadVoices;
+$("clean").checked=store.get("clean",false);$("clean").onchange=e=>store.set("clean",e.target.checked);
+// One <audio> element, started once inside a tap, so phones let it play later without a tap.
+const player=new Audio(),SILENT="data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACA"+"gICA".repeat(133);
+function unlock(){if(usePack()){player.src=SILENT;player.play().catch(()=>{})}}
+let turnNo=0;
+function phone(text,heat){if(!window.speechSynthesis)return;
+ const u=utt=new SpeechSynthesisUtterance(text);u.lang="en-US";const v=voices.find(v=>v.voiceURI===$("voice").value);if(v)u.voice=v;
+ u.rate=1+heat*.07;u.pitch=1+heat*.09;u.onend=()=>{if(utt===u)busyTill=0};
+ if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(()=>{if(utt===u&&!muted)speechSynthesis.speak(u)},80)}else speechSynthesis.speak(u)}
+function hush(){turnNo++;utt=null;player.pause();window.speechSynthesis?.cancel()}
+function speak(line,heat=0){const text=swear(line.replace(/\|/g," ").replace(/\*/g,""));busyTill=Date.now()+text.length*70+500;
+ player.pause();const n=++turnNo;if(muted)return;const g=usePack()&&plan(line,heat);if(!g)return phone(text,heat);
+ utt=null;window.speechSynthesis?.cancel();
+ join(g).then(b=>{if(n!==turnNo||muted)return;if(player.src.startsWith("blob:"))URL.revokeObjectURL(player.src);player.src=URL.createObjectURL(b);
+  busyTill=Date.now()+(b.size-44)/RATE/2*1000+200;return player.play()}).catch(()=>{if(n===turnNo&&!muted)phone(text,heat)})}
+$("voice").onchange=e=>{store.set("voice",e.target.value);unlock();speak("*In 500 feet,|*turn right.|I already told you once.",1)};
+loadVoices();
+fetch("voice.json").then(r=>r.ok?r.json():null).then(p=>{if(p?.clips){PACK=p;loadVoices()}}).catch(()=>{});
+// ---------- map ----------
+// The dark map's roads and labels are too dim to read while driving, so brighten them.
+const TINT={background:{"background-color":"#0c0f11"},water:{"fill-color":"#14222e"},highway_minor:{"line-color":"#272e33"},highway_major_casing:{"line-color":"#0c0f11"},highway_major_inner:{"line-color":"#3a444b"},highway_major_subtle:{"line-color":"#3a444b"},highway_motorway_casing:{"line-color":"#0c0f11"},highway_motorway_inner:{"line-color":"#5b6a74"},highway_motorway_subtle:{"line-color":"#5b6a74"}};
+for(const l of["highway_name_other","highway_name_motorway","place_other","place_suburb","place_village","place_town","place_city","place_city_large"])TINT[l]={"text-color":l.startsWith("h")?"#b4bfc5":"#8d9aa1","text-halo-color":"#0c0f11","text-halo-width":1.4};
+let map,ready=false;
+let me=store.get("me",null),dest=null,R=null;
+const el=document.createElement("div");el.innerHTML='<svg width="46" height="46" viewBox="0 0 46 46"><path d="M23 4 39 40 23 32 7 40Z" fill="#3d9bff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>';
+let puck,flag;
+try{map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/dark",center:me&&inArea(me)?me:NASHVILLE,zoom:me&&inArea(me)?14:9,minZoom:6,maxBounds:[[AREA[0]-.6,AREA[1]-.5],[AREA[2]+.6,AREA[3]+.5]]});
+ puck=new maplibregl.Marker({element:el,rotationAlignment:"map",pitchAlignment:"map"});flag=new maplibregl.Marker({color:"#b01c2e"});
+ map.on("load",()=>{ready=true;for(const[l,o]of Object.entries(TINT))if(map.getLayer(l))for(const[k,v]of Object.entries(o))map.setPaintProperty(l,k,v);if(map.getLayer("highway_name_other"))map.setLayoutProperty("highway_name_other","text-size",13);
+  map.addSource("r",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+  for(const[id,c,w]of[["rc","#0c0f11",12],["rl","#3d9bff",7]])map.addLayer({id,type:"line",source:"r",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":c,"line-width":w}});paint()});
+ map.on("dragstart",()=>{if(nav){follow=false;$("rec").hidden=false}});
+ let hold;const drop=p=>{if(!nav)choose({name:"Dropped pin",sub:p.lat.toFixed(4)+", "+p.lng.toFixed(4),p:[p.lng,p.lat]})};
+ map.on("contextmenu",e=>drop(e.lngLat));
+ map.on("touchstart",e=>{clearTimeout(hold);if(e.points.length===1)hold=setTimeout(()=>drop(e.lngLat),650)});
+ for(const x of["touchmove","touchend","touchcancel","dragstart"])map.on(x,()=>clearTimeout(hold));
+}catch{$("msg").textContent="The map couldn't load. Check your connection and reload."}
+function paint(){if(ready)map.getSource("r").setData(R?{type:"Feature",properties:{},geometry:{type:"LineString",coordinates:R.pts}}:{type:"FeatureCollection",features:[]})}
+// ---------- search ----------
+let timer,seq=0;
+const row=(x)=>{const b=document.createElement("button"),s=document.createElement("small");b.textContent=x.name;s.textContent=x.sub;b.append(s);b.onclick=()=>choose(x);return b};
+const recents=()=>$("list").replaceChildren(...store.get("recent",[]).map(row));
+async function search(final){const q=$("q").value.trim(),n=++seq;if(q.length<3){recents();return}
+ let out=[];const c=me&&inArea(me)?me:NASHVILLE;
+ try{const j=await(await fetch(`https://photon.komoot.io/api/?limit=8&lang=en&bbox=${AREA}&q=${encodeURIComponent(q)}${c?`&lat=${c[1].toFixed(3)}&lon=${c[0].toFixed(3)}`:""}`)).json();
+  out=j.features.map(f=>{const p=f.properties,st=[p.housenumber,p.street].filter(Boolean).join(" ");return{name:p.name||st||p.city||"Unnamed",sub:[p.name?st:"",p.city,p.state].filter(Boolean).join(", "),p:f.geometry.coordinates}})}catch{}
+ if(final&&!out.length)try{const j=await(await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&bounded=1&viewbox="+AREA+"&q="+encodeURIComponent(q))).json();
+  out=j.map(x=>({name:x.name||x.display_name.split(",").slice(0,2).join(","),sub:x.display_name,p:[+x.lon,+x.lat]}))}catch{}
+ if(n!==seq)return;out=out.filter(x=>inArea(x.p));$("list").replaceChildren(...out.map(row));$("msg").textContent=out.length?"":"Nothing found in Middle Tennessee. Add the city, or press and hold the map to drop a pin."}
+$("q").oninput=()=>{clearTimeout(timer);$("trip").hidden=true;timer=setTimeout(search,350)};
+$("q").onkeydown=e=>{if(e.key==="Enter"){clearTimeout(timer);e.target.blur();search(true)}};
+async function choose(x){if(!inArea(x.p)){$("msg").textContent="That's outside Middle Tennessee.";return}seq++;const n=seq;dest=x;$("q").value=x.name;$("list").replaceChildren();$("trip").hidden=true;$("msg").textContent="Finding a route...";
+ if(map)flag.setLngLat(x.p).addTo(map);
+ const here=me&&inArea(me),c=map.getCenter().toArray(),from=here?me:inArea(c)&&hav(c,x.p)>500?c:NASHVILLE;
+ try{const r=await getRoute(from,x.p);if(n!==seq)return;R=r}catch{if(n===seq)$("msg").textContent="No route. The routing server is down or there's no road to it. Try again.";return}
+ if(x.name!=="Dropped pin")store.set("recent",[x,...store.get("recent",[]).filter(y=>y.name!==x.name||y.sub!==x.sub)].slice(0,5));
+ paint();$("tname").textContent=x.name;$("tinfo").textContent=`${Math.round(R.dur/60)} min, ${show(R.total)}`;$("trip").hidden=false;
+ $("msg").textContent=here?"":me?"You're outside Middle Tennessee, so this is test drive only.":"No GPS yet, so this is test drive only.";$("drive").disabled=!here;
+ const b=R.pts.reduce((b,p)=>b.extend(p),new maplibregl.LngLatBounds(R.pts[0],R.pts[0]));map.fitBounds(b,{padding:{top:60,left:40,right:40,bottom:300}})}
+// ---------- driving ----------
+let nav=false,sim=null,follow=true,prog=0,mi=0,misses=0,streak=0,offN=0,joined=false,rerouting=false,lastTry=0,praise=null,last=null,wake;
+const SEC=[70,35,18,9,4],MIN=[320,180,100,55,25]; // warn this many seconds out, or this many meters, whichever is farther
+const ICON={uturn:"M14 44V20a10 10 0 0 1 20 0v14M26 27l8 8 8-8"};
+function icon(m){const a={left:-90,right:90,"slight left":-40,"slight right":40,"sharp left":-135,"sharp right":135,straight:0}[m];if(a==null)return ICON.uturn;
+ const e=(g,l,x=24,y=26)=>[x+l*Math.sin(g*rad),y-l*Math.cos(g*rad)],t=e(a,19),p=e(a+140,11,...t),q=e(a-140,11,...t);return`M24 45V26L${t}M${p}L${t}L${q}`}
+function setRoute(r){R=r;prog=0;mi=0;offN=0;joined=false;praise=null;paint()}
+async function lock(){try{wake=await navigator.wakeLock.request("screen")}catch{}}
+document.addEventListener("visibilitychange",()=>{if(nav&&!document.hidden)lock()});
+function begin(test){if(!R)return;nav=true;follow=true;misses=streak=0;last=null;setRoute(R);R.man.forEach(m=>m.heard=-1);
+ unlock();speak(pick("start"),0);lock();$("sheet").hidden=true;$("sign").hidden=$("bar").hidden=false;
+ if(test){const turns=R.man.map((m,i)=>i).filter(i=>{const a=R.man[i].at;return R.man[i].type!=="arrive"&&a>30&&turnBy(at(R,a-15).b,at(R,Math.min(R.total,a+25)).b)>50});
+  sim={p:0,miss:turns[1]??turns[0]??-1,stray:null,id:setInterval(tick,1000)};tick()}else if(me)fix({p:me,acc:20,v:0,h:null})}
+function finish(){nav=false;if(sim)clearInterval(sim.id);sim=null;rerouting=false;R=null;paint();try{wake?.release()}catch{}
+ $("sheet").hidden=false;$("sign").hidden=$("bar").hidden=$("rec").hidden=true;$("trip").hidden=true;$("q").value="";$("msg").textContent="";recents();
+ if(map)map.easeTo({center:me||map.getCenter(),pitch:0,bearing:0,zoom:14,padding:{top:0,bottom:0,left:0,right:0}})}
+$("drive").onclick=()=>begin(false);$("test").onclick=()=>begin(true);
+$("end").onclick=()=>{hush();finish()};
+$("mute").onclick=()=>{muted=!muted;$("mute").classList.toggle("off",muted);$("mute").setAttribute("aria-label",muted?"Unmute":"Mute");if(muted)hush()};
+$("gear").onclick=()=>{const o=$("opts");o.hidden=!o.hidden;$("gear").setAttribute("aria-expanded",!o.hidden)};
+$("rec").onclick=()=>{follow=true;$("rec").hidden=true};
+function tick(){const v=14;if(!sim)return; // fake drive at about 30 mph that blows one turn on purpose
+ if(sim.stray){sim.stray.p=move(sim.stray.p,sim.stray.b,v);return fix({p:sim.stray.p,acc:8,v,h:sim.stray.b})}
+ const m=R.man[mi];let jump=false;if(m&&m.at-sim.p>v*SEC[0]+250&&!busy()){sim.p=m.at-v*SEC[0]-60;jump=true}else sim.p+=v;
+ if(sim.miss>=0&&R.man[sim.miss]&&sim.p>=R.man[sim.miss].at){const x=at(R,R.man[sim.miss].at-5);sim.stray={p:x.p,b:x.b};sim.miss=-1}
+ const x=at(R,Math.min(sim.p,R.total));fix({p:x.p,acc:8,v,h:x.b,jump})}
+async function reroute(f,why){if(rerouting||Date.now()-lastTry<7000)return;rerouting=true;lastTry=Date.now();
+ if(why==="miss"){const k="miss"+(misses>3?2:misses>1?1:0);speak(pick(k),3)}else if(why==="off")speak(pick("off"),2);
+ try{const r=await getRoute(f.p,dest.p,f.v>2?f.h:null);if(nav){setRoute(r);if(sim){sim.p=0;sim.stray=null}}}catch{$("road").textContent="No signal. Still trying to reroute."}
+ rerouting=false}
+function fix(f){ // one GPS reading
+ const now=Date.now(),gap=last?(now-last.t)/1000:0;
+ if(f.v==null)f.v=last&&gap>0&&gap<10?hav(last.p,f.p)/gap:0;
+ if(f.h==null||isNaN(f.h))f.h=last&&hav(last.p,f.p)>4?brg(last.p,f.p):last?.h??null;
+ last={p:f.p,t:now,h:f.h};if(map)puck.setLngLat(f.p).setRotation(f.h||0).addTo(map);
+ if(!nav){return}
+ const wide=f.jump||gap>8||!joined,s=snap(R,f.p,prog-50,wide?1e9:prog+Math.max(300,f.v*15));
+ const limit=Math.max(35,Math.min(f.acc||20,60)*1.3);
+ if(map&&follow)map.easeTo({center:f.p,bearing:f.h??map.getBearing(),pitch:50,zoom:f.v>22?15:f.v>12?16:16.8,padding:{top:Math.round(innerHeight*.38),bottom:0,left:0,right:0},duration:1000,easing:t=>t});
+ if(rerouting)return;
+ if(s.off>limit){if(f.v>2)offN++;
+  if(joined&&offN>=3){const near=R.man.find(m=>m.type!=="arrive"&&m.at>prog-150&&m.at<prog+90);
+   if(Date.now()-lastTry>=7000){if(near){misses++;streak=0}reroute(f,near?"miss":"off")}}
+  else if(!joined&&offN>=8)reroute(f,"");
+  if(joined)return}
+ else{offN=0;joined=true;prog=Math.max(prog-20,s.at)}
+ // passed a turn?
+ while(mi<R.man.length-1&&prog>R.man[mi].at+12){praise={at:R.man[mi].at+35};mi++}
+ const m=R.man[mi];if(!m)return;const D=Math.max(0,m.at-prog),nx=R.man[mi+1];
+ if(joined&&R.total-prog<30){speak(pick("end"),1);return finish()}
+ let st=-1;SEC.forEach((x,i)=>{if(D<=Math.max(MIN[i],f.v*x))st=i});
+ if(praise&&prog>praise.at&&s.off<25){praise=null;if(++streak%4===0&&misses)misses--;
+  if(st<2&&!busy()&&m.heard<0)speak(pick("good")+(D>400?"|Stay on this for a while.":""),0)}
+ if(m.type==="arrive")st=Math.min(st,3);
+ if(joined&&st>m.heard&&(st>=3||!busy())){const mood=misses>3?2:misses>1?1:0,k=st===4?4:Math.min(3,st+mood);m.heard=st;
+  speak(line(k,m,D)+(st>1&&nx&&nx.at-m.at<130?`|*then|*${nx.t}.`:""),k)}
+ $("sign").className="s"+Math.max(0,st);$("ap").setAttribute("d",icon(m.type==="arrive"?"straight":m.mod));
+ $("dist").textContent=show(D);$("road").textContent=m.t.replace(/^./,c=>c.toUpperCase());
+ const sec=R.steps.reduce((n,x)=>n+(prog<x.at?x.dur:x.len&&prog<x.at+x.len?x.dur*(1-(prog-x.at)/x.len):0),0);
+ $("mi").textContent=show(R.total-prog);
+ $("eta").textContent=new Date(now+sec*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
+// ---------- GPS ----------
+recents();
+if(navigator.geolocation)navigator.geolocation.watchPosition(g=>{const c=g.coords,p=[c.longitude,c.latitude],first=!last;me=p;store.set("me",p);
+ if(sim)return;fix({p,acc:c.accuracy,v:c.speed,h:c.speed>1?c.heading:null});if(first&&!nav&&map&&!R&&inArea(p))map.jumpTo({center:p,zoom:14})},
+ e=>{if(!nav)$("msg").textContent=e.code===1?"Location is blocked. Allow it for this site in your phone settings, then reload. It also needs an https address.":"Can't get a GPS fix yet. Go outside or wait a few seconds."},
+ {enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+else $("msg").textContent="This browser has no GPS access.";
+}
+</script></body></html>
